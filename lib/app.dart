@@ -66,7 +66,9 @@ class _SplashScreenState extends State<SplashScreen> {
     }
 
     if (!mounted) return;
-    Navigator.of(context).pushReplacementNamed(route);
+    // Initial stack theke splash ba onnanno kono route na rekhe, destination
+    // screen ke ekmatro root route hishebe set kora hocche.
+    Navigator.of(context).pushNamedAndRemoveUntil(route, (route) => false);
   }
 
   @override

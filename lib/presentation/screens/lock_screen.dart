@@ -37,8 +37,13 @@ class _LockScreenState extends State<LockScreen> {
       return;
     }
 
-    // পাসওয়ার্ড সঠিক হলে সরাসরি হোম/মেইন পেজে চলে যাবে
-    Navigator.of(context).pushReplacementNamed(AppRoutes.main);
+    // পাসওয়ার্ড সঠিক হলে সরাসরি হোম/মেইন পেজে চলে যাবে। এখানে
+    // pushNamedAndRemoveUntil ব্যবহার করা হয়েছে যাতে Lock/Auth স্ক্রিন
+    // স্ট্যাক থেকে সম্পূর্ণ মুছে যায় এবং Main একমাত্র root route হয়।
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      AppRoutes.main,
+      (route) => false,
+    );
   }
 
   @override
