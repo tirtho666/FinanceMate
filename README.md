@@ -5,6 +5,7 @@ A personal finance and expense tracking mobile app built with Flutter, backed by
 - **Backend Repository:** [github.com/tirtho666/FinanceMate-Backend](https://github.com/tirtho666/FinanceMate-Backend)[cite: 24]
 - **Live API Base URL:** `https://financemate-backend.onrender.com`[cite: 24]
 - **Download Android App:** [Latest APK Release](https://github.com/tirtho666/FinanceMate/releases/latest)
+- **iOS Users:** Clone the repository on macOS and run via Xcode / iOS Simulator (`flutter run`).
 
 ## Screenshots
 
