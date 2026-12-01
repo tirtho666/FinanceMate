@@ -55,21 +55,31 @@ class _MainWrapperScreenState extends State<MainWrapperScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.appColors.background,
-      body: IndexedStack(
-        index: _currentTab.index,
-        children: [
-          HomeScreen(onAddPressed: () => _onTabSelected(MainTab.add)),
-          AddTransactionScreen(
-            onBack: () => _onTabSelected(_lastContentTab),
-          ),
-          const AllTransactionsScreen(),
-        ],
-      ),
-      bottomNavigationBar: MainBottomBar(
-        currentTab: _currentTab,
-        onTabSelected: _onTabSelected,
+    return PopScope(
+      // Only allow the system back gesture/button to pop the route when we are
+      // already on Home. On the Add or All tabs, consume the pop and return to
+      // Home instead of exiting the app.
+      canPop: _currentTab == MainTab.home,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _onTabSelected(MainTab.home);
+      },
+      child: Scaffold(
+        backgroundColor: context.appColors.background,
+        body: IndexedStack(
+          index: _currentTab.index,
+          children: [
+            HomeScreen(onAddPressed: () => _onTabSelected(MainTab.add)),
+            AddTransactionScreen(
+              onBack: () => _onTabSelected(_lastContentTab),
+            ),
+            const AllTransactionsScreen(),
+          ],
+        ),
+        bottomNavigationBar: MainBottomBar(
+          currentTab: _currentTab,
+          onTabSelected: _onTabSelected,
+        ),
       ),
     );
   }
