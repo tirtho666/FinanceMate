@@ -1,9 +1,12 @@
 # FinanceMate
 
-A personal finance and expense tracking mobile app built with Flutter, backed by a custom Node.js and PostgreSQL REST API. The app is designed around Clean Architecture and an offline-first workflow so transactions can be recorded, filtered, and managed reliably even without an active internet connection[cite: 24].
+<a href="https://www.producthunt.com/products/financemate?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-financemate" target="_blank" rel="noopener noreferrer"><img alt="FinanceMate - Open-source, offline-first personal expense tracker | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1338272&amp;theme=light&amp;t=1796208301848"></a>
 
-- **Backend Repository:** [github.com/tirtho666/FinanceMate-Backend](https://github.com/tirtho666/FinanceMate-Backend)[cite: 24]
-- **Live API Base URL:** `https://financemate-backend.onrender.com`[cite: 24]
+A personal finance and expense tracking mobile app built with Flutter, backed by a custom Node.js and PostgreSQL REST API. The app is designed around Clean Architecture and an offline-first workflow so transactions can be recorded, filtered, and managed reliably even without an active internet connection.
+
+- **Product Hunt Launch:** [View on Product Hunt](https://www.producthunt.com/products/financemate)
+- **Backend Repository:** [github.com/tirtho666/FinanceMate-Backend](https://github.com/tirtho666/FinanceMate-Backend)
+- **Live API Base URL:** `https://financemate-backend.onrender.com`
 - **Download Android App:** [Latest APK Release](https://github.com/tirtho666/FinanceMate/releases/latest)
 - **iOS Users:** Clone the repository on macOS and run via Xcode / iOS Simulator (`flutter run`).
 
@@ -24,13 +27,13 @@ A personal finance and expense tracking mobile app built with Flutter, backed by
 - **State Management:** Provider
 - **Local Database & Storage:** `sqflite` (offline transaction queue & cache), `shared_preferences`
 - **Security:** `flutter_secure_storage` & `crypto` (local SHA-256 password hashing)
-- **Networking:** `http`[cite: 24]
+- **Networking:** `http`
 
 **Backend & Database**
 - **Runtime & Framework:** Node.js & Express.js
 - **Database:** PostgreSQL (hosted on Neon)
 - **Authentication:** JWT (30-day expiry) & `bcrypt`
-- **Hosting:** Render[cite: 24]
+- **Hosting:** Render
 
 ## Project Architecture
 
@@ -38,7 +41,7 @@ The codebase is organized into three separate layers following Clean Architectur
 
 - **Presentation:** UI screens, reusable widgets, custom category grids, and Provider classes for reactive state updates.
 - **Domain:** Core entities (`FinanceTransaction`, `UserProfile`, `TransactionSummary`), repository contracts, and failure handling.
-- **Data:** Remote API data sources, local SQLite storage (`sqflite`), and repository implementations handling offline queuing and background synchronization[cite: 24].
+- **Data:** Remote API data sources, local SQLite storage (`sqflite`), and repository implementations handling offline queuing and background synchronization.
 
 ## Features
 
@@ -46,7 +49,7 @@ The codebase is organized into three separate layers following Clean Architectur
 - **Instant UI & Live Summary:** Optimistic deletion and real-time recalculation immediately update Current Balance, Total Income, and Total Expense across the dashboard.
 - **Filtering & History:** Filter transactions by timeframe (`All`, `This Month`, `Last Month`) and specific categories.
 - **Dual-Layer Security:** Cloud API routes are secured with JWT Bearer tokens, while an optional device-level App Lock verifies a locally stored SHA-256 password hash on launch.
-- **Multi-Currency Support:** Persistent currency formatting saved locally via `shared_preferences`[cite: 24].
+- **Multi-Currency Support:** Persistent currency formatting saved locally via `shared_preferences`.
 
 ## How to Use
 
@@ -54,7 +57,7 @@ The codebase is organized into three separate layers following Clean Architectur
 - **Delete a Transaction:** **Long-press** on any transaction item in the list to open the delete confirmation dialog.
 - **Filter Records:** Open the **All** tab to filter transactions by timeframe (`All`, `This Month`, `Last Month`) or specific categories.
 - **Work Offline:** Record or delete transactions without an internet connection—changes are stored locally in SQLite and sync automatically once you are back online.
-- **Security & Currency:** Open **Profile & Settings** to change your password (which also updates the device App Lock) or switch your preferred display currency[cite: 24].
+- **Security & Currency:** Open **Profile & Settings** to change your password (which also updates the device App Lock) or switch your preferred display currency.
 
 ## API Endpoints
 
@@ -69,7 +72,7 @@ The codebase is organized into three separate layers following Clean Architectur
 | `GET` | `/api/transactions` | Fetch transactions (supports date range & category filters) |
 | `PUT` | `/api/transactions/:id` | Update an existing transaction |
 | `DELETE` | `/api/transactions/:id` | Delete a transaction |
-| `GET` | `/api/transactions/summary` | Retrieve overall balance, income, and expense totals[cite: 24]
+| `GET` | `/api/transactions/summary` | Retrieve overall balance, income, and expense totals |
 
 ## Development Progress
 
@@ -77,7 +80,7 @@ The codebase is organized into three separate layers following Clean Architectur
 - [x] **Phase 1:** Node.js + Express REST API & Neon PostgreSQL Schema Setup
 - [x] **Phase 2:** Backend Deployment on Render
 - [x] **Phase 3:** Full Migration from Firebase to Custom REST API
-- [x] **Phase 4:** SQLite Offline Sync, Optimistic Delete & SHA-256 App Lock[cite: 24]
+- [x] **Phase 4:** SQLite Offline Sync, Optimistic Delete & SHA-256 App Lock
 
 ## Getting Started
 
@@ -85,15 +88,3 @@ The codebase is organized into three separate layers following Clean Architectur
    ```bash
    git clone [https://github.com/tirtho666/FinanceMate.git](https://github.com/tirtho666/FinanceMate.git)
    cd FinanceMate
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   flutter pub get
-   ```
-
-3. **Run the app:**
-   ```bash
-   flutter run
-   ```
-   *(The app connects directly to `https://financemate-backend.onrender.com` out of the box.)*[cite: 24]
