@@ -54,7 +54,7 @@ The codebase is organized into three separate layers following Clean Architectur
 ## How to Use
 
 - **Add a Transaction:** Tap the **`+` (Add)** button on the bottom navigation bar, choose **Expense** or **Income**, enter the amount, pick a category, and save.
-- **Delete a Transaction:** **Long-press** on any transaction item in the list to open the delete confirmation dialog.
+- **Delete a Transaction:** Go to the **All Transactions** page (via the **All** tab) and **long-press** on any transaction item to open the delete confirmation dialog.
 - **Filter Records:** Open the **All** tab to filter transactions by timeframe (`All`, `This Month`, `Last Month`) or specific categories.
 - **Work Offline:** Record or delete transactions without an internet connection—changes are stored locally in SQLite and sync automatically once you are back online.
 - **Security & Currency:** Open **Profile & Settings** to change your password (which also updates the device App Lock) or switch your preferred display currency.

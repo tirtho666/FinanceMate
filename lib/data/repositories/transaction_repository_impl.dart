@@ -12,10 +12,9 @@ import '../sources/remote/transaction_remote_source.dart';
 /// Transaction repository backed by the REST API with an offline-first cache.
 ///
 /// Reads are served from SQLite first (so the UI paints immediately, even with
-/// no connection) and then refreshed from the backend. Writes go straight to
-/// the API; a write that fails because the device is offline is queued locally
-/// with `pending_sync = 1` and replayed by [syncPendingTransactions] on app
-/// start, resume and every subsequent refresh.
+/// no connection) and then refreshed from the backend. Writes and deletes apply
+/// to SQLite immediately for a consistent online/offline UX, while background
+/// sync replays queued changes in strict order (deletes first, then creates).
 class TransactionRepositoryImpl implements TransactionRepository {
   TransactionRepositoryImpl(
     this._remoteSource,
@@ -27,7 +26,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
   final TransactionLocalSource _localSource;
   final SecureStorageService _storage;
 
-  bool _syncing = false;
+  Future<void>? _syncFuture;
   int _localIdSeed = 0;
 
   String? get _userId {
@@ -77,6 +76,10 @@ class TransactionRepositoryImpl implements TransactionRepository {
     if (userId == null) return;
     await _localSource.init();
 
+    // Always flush queued deletions/creations before pulling remote rows so
+    // stale server records never overwrite local offline actions.
+    await syncPendingTransactions();
+
     final categoryFilter = _trimmed(category);
     try {
       final remote = await _remoteSource.fetchTransactions(
@@ -97,45 +100,65 @@ class TransactionRepositoryImpl implements TransactionRepository {
   }
 
   @override
-  Future<void> syncPendingTransactions() async {
+  Future<void> syncPendingTransactions() {
+    final existing = _syncFuture;
+    if (existing != null) return existing;
+
+    final future = _runSync().whenComplete(() {
+      _syncFuture = null;
+    });
+    _syncFuture = future;
+    return future;
+  }
+
+  Future<void> _runSync() async {
     await _restore();
     final userId = _userId;
-    if (userId == null || _syncing) return;
+    if (userId == null) return;
     await _localSource.init();
 
-    _syncing = true;
     var syncedAny = false;
-    try {
-      // Flush the offline deletions before uploading anything, so a row the user
-      // removed can never be re-created by a queued insert.
-      if (await _flushPendingDeletes(userId)) syncedAny = true;
 
-      for (final item in await _localSource.readPending(userId)) {
-        try {
-          final stored = await _remoteSource.createTransaction(
-            type: _typeOf(item.type),
-            amount: item.amount,
-            category: item.category,
-            date: item.date,
-            note: item.note,
-          );
-          await _localSource.markSynced(
-            item.id,
-            stored.copyWith(
-              id: stored.id.isEmpty ? item.id : stored.id,
-              userId: userId,
-            ),
-          );
-          syncedAny = true;
-        } on DataFailure catch (failure) {
-          // Still offline: keep the rest of the queue for the next attempt.
-          if (failure.isOffline) break;
-          // The backend rejected this one; leave it queued and carry on.
+    // 1. Flush offline deletions first so removed items are permanently
+    // dropped on the server before any subsequent read or write.
+    if (await _flushPendingDeletes(userId)) syncedAny = true;
+
+    // 2. Push offline creations in insertion order.
+    for (final item in await _localSource.readPending(userId)) {
+      try {
+        final stored = await _remoteSource.createTransaction(
+          type: _typeOf(item.type),
+          amount: item.amount,
+          category: item.category,
+          date: item.date,
+          note: item.note,
+        );
+        final serverId = stored.id.isEmpty ? item.id : stored.id;
+        final swapped = await _localSource.markSynced(
+          item.id,
+          stored.copyWith(
+            id: serverId,
+            userId: userId,
+          ),
+        );
+        if (!swapped && serverId.isNotEmpty && !_isLocalId(serverId)) {
+          // The user deleted this item while the upload was in flight; clean
+          // up the newly created remote row immediately.
+          try {
+            await _remoteSource.deleteTransaction(serverId);
+          } catch (_) {}
         }
+        syncedAny = true;
+      } on DataFailure catch (failure) {
+        // Still offline: keep the rest of the queue for the next attempt.
+        if (failure.isOffline) break;
+        // The backend rejected this one; leave it queued and carry on.
       }
-    } finally {
-      _syncing = false;
     }
+
+    // 3. Re-flush deletes in case the user deleted an item while sync was
+    // running.
+    if (await _flushPendingDeletes(userId)) syncedAny = true;
 
     if (syncedAny) await _refreshSummary(userId);
   }
@@ -218,8 +241,6 @@ class TransactionRepositoryImpl implements TransactionRepository {
     final userId = _requireUserId();
     await _localSource.init();
 
-    // Only the backend primary key captured from `GET /api/transactions` can
-    // delete the row remotely — never a local placeholder id.
     final id = transaction.id.trim();
     if (id.isEmpty) {
       throw const DataFailure('Could not delete the transaction.');
@@ -227,37 +248,39 @@ class TransactionRepositoryImpl implements TransactionRepository {
 
     // A transaction that never reached the backend — created offline, still
     // queued (`pending_sync = 1`) or carrying a temporary `local-…` id — only
-    // lives in SQLite, so dropping the row is the whole delete. Nothing is
-    // queued remotely.
+    // lives in SQLite, so dropping the row is the whole delete.
     if (_isLocalId(id) || await _localSource.isPending(id)) {
       await _localSource.deleteTransaction(id);
       unawaited(_refreshSummary(userId));
       return;
     }
 
-    try {
-      // Online: the backend must confirm (`200`/`204`) before the cached row is
-      // dropped, so the two stores never drift apart.
-      await _remoteSource.deleteTransaction(id);
-    } on DataFailure catch (failure) {
-      if (failure.isOffline) {
-        // No connection (socket error, DNS, timeout): flag the row for deletion
-        // so it leaves the list and the balance at once, and replay the
-        // `DELETE` on the next sync.
-        await _localSource.markPendingDelete(id);
-        unawaited(_refreshSummary(userId));
-        return;
-      }
-      // `404` means the row is already gone on the server, so the delete is a
-      // success. Every other status (`400`, `401`, `500`, …) is a real failure
-      // and is surfaced instead of silently dropping the local copy.
-      if (failure.statusCode != 404) rethrow;
-    } catch (_) {
-      throw const DataFailure('Could not delete the transaction.');
-    }
+    // Offline-first delete: mark the row as `pending_delete = 1` in SQLite
+    // immediately so the UI list and balance update identically whether online
+    // or offline, and so no concurrent fetch can ever resurrect this row.
+    await _localSource.markPendingDelete(id);
 
-    await _localSource.deleteTransaction(id);
-    unawaited(_refreshSummary(userId));
+    // Attempt immediate remote cleanup; if offline, slow, or interrupted when
+    // the user exits the app, `syncPendingTransactions` will replay the delete
+    // reliably on the next connection.
+    unawaited(_deleteRemoteAndPurge(id, userId));
+  }
+
+  Future<void> _deleteRemoteAndPurge(String id, String userId) async {
+    try {
+      await _remoteSource.deleteTransaction(id);
+      await _localSource.deleteTransaction(id);
+      await _refreshSummary(userId);
+    } on DataFailure catch (failure) {
+      if (failure.statusCode == 404) {
+        await _localSource.deleteTransaction(id);
+        await _refreshSummary(userId);
+      }
+      // Keep `pending_delete = 1` for any offline/transient error so the
+      // background sync queue finishes it cleanly later.
+    } catch (_) {
+      // Keep `pending_delete = 1` for retry.
+    }
   }
 
   Future<FinanceTransaction> _createTransaction({
@@ -380,6 +403,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
   }
 
   Future<void> _reload(String userId) async {
+    await syncPendingTransactions();
     try {
       final remote = await _remoteSource.fetchTransactions();
       await _localSource.replaceRemoteTransactions(

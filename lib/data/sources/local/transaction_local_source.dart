@@ -217,21 +217,42 @@ class TransactionLocalSource {
 
   /// Swaps a queued row for the one the backend stored; the server id may
   /// differ from the temporary local id.
-  Future<void> markSynced(String localId, TransactionModel remote) async {
+  ///
+  /// Returns `false` if the user already deleted the local row while the
+  /// upload was in flight, so the caller can immediately delete the newly
+  /// created server row instead of resurrecting it locally.
+  Future<bool> markSynced(String localId, TransactionModel remote) async {
     final db = await _requireDatabase();
+    var swapped = false;
     await db.transaction((txn) async {
+      final existing = await txn.query(
+        _transactionsTable,
+        columns: const ['pending_delete'],
+        where: 'id = ?',
+        whereArgs: [localId],
+        limit: 1,
+      );
+      if (existing.isEmpty) {
+        return;
+      }
+      final isDeleted = (existing.first['pending_delete'] as int? ?? 0) == 1;
       await txn.delete(
         _transactionsTable,
         where: 'id = ?',
         whereArgs: [localId],
       );
+      if (isDeleted) {
+        return;
+      }
       await txn.insert(
         _transactionsTable,
         remote.toMap(pendingSync: false),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+      swapped = true;
     });
     _notify();
+    return swapped;
   }
 
   /// Permanently removes the cached row with [id] from the `transactions` table.
